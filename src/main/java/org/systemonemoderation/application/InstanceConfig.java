@@ -12,6 +12,7 @@ public interface InstanceConfig {
     DiscordConfig discord();
     DecisionEngineConfig decisionEngine();
     MediaClassifierConfig mediaClassifier();
+    ContextBufferConfig contextBuffer();
     BootstrapConfig bootstrap();
     PurgeConfig purge();
 
@@ -88,7 +89,24 @@ public interface InstanceConfig {
         Optional<String> globalBlockedDomains();
     }
 
+    interface ContextBufferConfig {
+        @WithDefault("33554432")
+        long maxWeightBytes();
+
+        @WithDefault("5")
+        int maxMessagesPerChannel();
+
+        @WithDefault("500")
+        int maxExcerptChars();
+
+        @WithDefault("15")
+        int ttlMinutes();
+    }
+
     interface PurgeConfig {
+        @WithDefault("0 0 * * * ?")
+        String cron();
+
         @WithDefault("500")
         int batchSize();
     }

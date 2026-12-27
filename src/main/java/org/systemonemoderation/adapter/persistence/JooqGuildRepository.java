@@ -63,7 +63,7 @@ public class JooqGuildRepository implements GuildRepository {
                 .set(GuildTable.MAX_MENTIONS_PER_MESSAGE, config.maxMentionsPerMessage())
                 .set(GuildTable.RETENTION_DAYS, config.retentionDays())
                 .set(GuildTable.UPDATED_AT, now)
-                .returning()
+                .returning(GuildTable.ALL_FIELDS)
                 .fetchOne();
         return map(record);
     }

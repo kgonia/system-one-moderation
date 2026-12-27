@@ -16,6 +16,7 @@ import net.dv8tion.jda.api.interactions.components.text.TextInput;
 import net.dv8tion.jda.api.interactions.components.text.TextInputStyle;
 import net.dv8tion.jda.api.interactions.modals.Modal;
 import org.jboss.logging.Logger;
+import org.systemonemoderation.application.ConfirmationDeliveryException;
 import org.systemonemoderation.application.ExemptionManagementService;
 import org.systemonemoderation.application.ExemptionManagementService.ExemptionView;
 import org.systemonemoderation.application.GuildConfigurationService;
@@ -118,7 +119,12 @@ public class DiscordEventListener extends ListenerAdapter {
         CompletableFuture.runAsync(() -> {
             try {
                 String reply = dispatchSlashCommand(event, guildId, userId, group, sub);
-                event.getHook().sendMessage(reply).setEphemeral(true).queue();
+                if (reply != null) {
+                    event.getHook().sendMessage(reply).setEphemeral(true).queue();
+                }
+            } catch (ConfirmationDeliveryException e) {
+                LOG.warnf("Atomic confirmation delivery failed for /mod %s %s in guild %d; transaction reverted",
+                        group, sub, guildId);
             } catch (SecurityException | IllegalArgumentException | IllegalStateException e) {
                 event.getHook().sendMessage(e.getMessage()).setEphemeral(true).queue();
             } catch (Exception e) {
@@ -305,9 +311,9 @@ public class DiscordEventListener extends ListenerAdapter {
             case "add" -> {
                 ExemptionTargetType type = ExemptionTargetType.fromDbValue(event.getOption("type").getAsString());
                 long targetId = parseSnowflake(event.getOption("target-id").getAsString());
-                ExemptionView added = exemptionService.addExemption(guildId, userId, type, targetId);
-                yield "Added " + added.targetType().dbValue() + " Exemption: " + added.displayLabel()
-                        + " (" + added.targetId() + ").";
+                exemptionService.addExemption(guildId, userId, type, targetId,
+                        msg -> event.getHook().sendMessage(msg).setEphemeral(true).complete());
+                yield null;
             }
             case "list" -> {
                 List<ExemptionView> list = exemptionService.listExemptions(guildId, userId);
@@ -322,9 +328,9 @@ public class DiscordEventListener extends ListenerAdapter {
             case "remove" -> {
                 ExemptionTargetType type = ExemptionTargetType.fromDbValue(event.getOption("type").getAsString());
                 long targetId = parseSnowflake(event.getOption("target-id").getAsString());
-                ExemptionView removed = exemptionService.removeExemption(guildId, userId, type, targetId);
-                yield "Removed " + removed.targetType().dbValue() + " Exemption: " + removed.displayLabel()
-                        + " (" + removed.targetId() + ").";
+                exemptionService.removeExemption(guildId, userId, type, targetId,
+                        msg -> event.getHook().sendMessage(msg).setEphemeral(true).complete());
+                yield null;
             }
             default -> "Unknown exemption subcommand.";
         };

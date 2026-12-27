@@ -61,7 +61,7 @@ public class JooqGuildExceptionRepository implements GuildExceptionRepository {
                 .set(GuildExceptionTable.RATIONALE, exception.rationale())
                 .set(GuildExceptionTable.CREATED_BY_USER_ID, exception.createdByUserId())
                 .set(GuildExceptionTable.CREATED_AT, createdAt)
-                .returning()
+                .returning(GuildExceptionTable.ALL_FIELDS)
                 .fetchOne();
         return map(record);
     }

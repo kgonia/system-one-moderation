@@ -68,7 +68,7 @@ public class JooqModerationRuleRepository implements ModerationRuleRepository {
                 .set(ModerationRuleTable.ENABLED, rule.enabled())
                 .set(ModerationRuleTable.CREATED_AT, now)
                 .set(ModerationRuleTable.UPDATED_AT, now)
-                .returning()
+                .returning(ModerationRuleTable.ALL_FIELDS)
                 .fetchOne();
         return map(record);
     }
@@ -83,7 +83,7 @@ public class JooqModerationRuleRepository implements ModerationRuleRepository {
                 .set(ModerationRuleTable.UPDATED_AT, now)
                 .where(ModerationRuleTable.GUILD_ID.eq(rule.guildId())
                         .and(ModerationRuleTable.CODE.eq(rule.code())))
-                .returning()
+                .returning(ModerationRuleTable.ALL_FIELDS)
                 .fetchOne();
         return map(record);
     }

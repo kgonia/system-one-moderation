@@ -46,7 +46,7 @@ public class JooqEscalationStepRepository implements EscalationStepRepository {
                 .set(EscalationStepTable.DELETE_MESSAGE, step.deleteMessage())
                 .set(EscalationStepTable.TIMEOUT_DURATION_MINUTES, step.timeoutDurationMinutes())
                 .set(EscalationStepTable.NOTIFY_MEMBER, step.notifyMember())
-                .returning()
+                .returning(EscalationStepTable.ALL_FIELDS)
                 .fetchOne();
         return map(record);
     }

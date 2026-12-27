@@ -70,7 +70,7 @@ public class JooqBlockedDomainRepository implements BlockedDomainRepository {
                 .set(BlockedDomainTable.REASON, domain.reason())
                 .set(BlockedDomainTable.CREATED_BY_USER_ID, domain.createdByUserId())
                 .set(BlockedDomainTable.CREATED_AT, now)
-                .returning()
+                .returning(BlockedDomainTable.ALL_FIELDS)
                 .fetchOne();
         return mapGuildDomain(record);
     }
@@ -99,7 +99,7 @@ public class JooqBlockedDomainRepository implements BlockedDomainRepository {
                 .set(GlobalBlockedDomainTable.REASON, reason)
                 .set(GlobalBlockedDomainTable.ENABLED, enabled)
                 .set(GlobalBlockedDomainTable.UPDATED_AT, now)
-                .returning()
+                .returning(GlobalBlockedDomainTable.ALL_FIELDS)
                 .fetchOne();
         return new GlobalBlockedDomain(
                 record.get(GlobalBlockedDomainTable.ID),

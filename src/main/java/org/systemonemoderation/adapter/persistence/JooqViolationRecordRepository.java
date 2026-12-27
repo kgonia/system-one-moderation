@@ -50,7 +50,7 @@ public class JooqViolationRecordRepository implements ViolationRecordRepository 
                 .set(ViolationRecordTable.REVIEWED_AT, record.reviewedAt())
                 .set(ViolationRecordTable.CREATED_AT, record.createdAt())
                 .set(ViolationRecordTable.EXPIRES_AT, record.expiresAt())
-                .returning()
+                .returning(ViolationRecordTable.ALL_FIELDS)
                 .fetchOne();
         return map(saved);
     }
@@ -99,7 +99,7 @@ public class JooqViolationRecordRepository implements ViolationRecordRepository 
                 .set(ViolationRecordTable.MODERATION_LOG_MESSAGE_ID, moderationLogMessageId)
                 .where(ViolationRecordTable.GUILD_ID.eq(guildId)
                         .and(ViolationRecordTable.ID.eq(id)))
-                .returning()
+                .returning(ViolationRecordTable.ALL_FIELDS)
                 .fetchOne();
         return map(updated);
     }
@@ -119,7 +119,7 @@ public class JooqViolationRecordRepository implements ViolationRecordRepository 
                 .set(ViolationRecordTable.REVIEWED_AT, reviewedAt)
                 .where(ViolationRecordTable.GUILD_ID.eq(guildId)
                         .and(ViolationRecordTable.ID.eq(id)))
-                .returning()
+                .returning(ViolationRecordTable.ALL_FIELDS)
                 .fetchOne();
         return map(updated);
     }

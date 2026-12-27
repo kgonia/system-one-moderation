@@ -32,6 +32,12 @@ final class SchemaTables {
         static final Field<Integer> RETENTION_DAYS = DSL.field(DSL.name("retention_days"), SQLDataType.INTEGER);
         static final Field<OffsetDateTime> CREATED_AT = DSL.field(DSL.name("created_at"), SQLDataType.OFFSETDATETIME);
         static final Field<OffsetDateTime> UPDATED_AT = DSL.field(DSL.name("updated_at"), SQLDataType.OFFSETDATETIME);
+        static final Field<?>[] ALL_FIELDS = {
+                GUILD_ID, MODERATION_LOG_CHANNEL_ID, SHADOW_MODE_ENABLED, USE_GLOBAL_BLOCKLIST,
+                HIGH_CONFIDENCE_THRESHOLD, UNCERTAIN_CONFIDENCE_THRESHOLD, MAX_CONCURRENT_AI_REQUESTS,
+                FLOOD_MAX_MESSAGES, FLOOD_WINDOW_SECONDS, MAX_MENTIONS_PER_MESSAGE, RETENTION_DAYS,
+                CREATED_AT, UPDATED_AT
+        };
     }
 
     static final class ExemptionTable {
@@ -42,6 +48,9 @@ final class SchemaTables {
         static final Field<Long> TARGET_ID = DSL.field(DSL.name("target_id"), SQLDataType.BIGINT);
         static final Field<Long> CREATED_BY_USER_ID = DSL.field(DSL.name("created_by_user_id"), SQLDataType.BIGINT);
         static final Field<OffsetDateTime> CREATED_AT = DSL.field(DSL.name("created_at"), SQLDataType.OFFSETDATETIME);
+        static final Field<?>[] ALL_FIELDS = {
+                ID, GUILD_ID, TARGET_TYPE, TARGET_ID, CREATED_BY_USER_ID, CREATED_AT
+        };
     }
 
     static final class BlockedDomainTable {
@@ -52,6 +61,9 @@ final class SchemaTables {
         static final Field<String> REASON = DSL.field(DSL.name("reason"), SQLDataType.VARCHAR(255));
         static final Field<Long> CREATED_BY_USER_ID = DSL.field(DSL.name("created_by_user_id"), SQLDataType.BIGINT);
         static final Field<OffsetDateTime> CREATED_AT = DSL.field(DSL.name("created_at"), SQLDataType.OFFSETDATETIME);
+        static final Field<?>[] ALL_FIELDS = {
+                ID, GUILD_ID, DOMAIN, REASON, CREATED_BY_USER_ID, CREATED_AT
+        };
     }
 
     static final class GlobalBlockedDomainTable {
@@ -62,6 +74,9 @@ final class SchemaTables {
         static final Field<Boolean> ENABLED = DSL.field(DSL.name("enabled"), SQLDataType.BOOLEAN);
         static final Field<OffsetDateTime> CREATED_AT = DSL.field(DSL.name("created_at"), SQLDataType.OFFSETDATETIME);
         static final Field<OffsetDateTime> UPDATED_AT = DSL.field(DSL.name("updated_at"), SQLDataType.OFFSETDATETIME);
+        static final Field<?>[] ALL_FIELDS = {
+                ID, DOMAIN, REASON, ENABLED, CREATED_AT, UPDATED_AT
+        };
     }
 
     static final class ModerationRuleTable {
@@ -74,6 +89,9 @@ final class SchemaTables {
         static final Field<Boolean> ENABLED = DSL.field(DSL.name("enabled"), SQLDataType.BOOLEAN);
         static final Field<OffsetDateTime> CREATED_AT = DSL.field(DSL.name("created_at"), SQLDataType.OFFSETDATETIME);
         static final Field<OffsetDateTime> UPDATED_AT = DSL.field(DSL.name("updated_at"), SQLDataType.OFFSETDATETIME);
+        static final Field<?>[] ALL_FIELDS = {
+                ID, GUILD_ID, CODE, DESCRIPTION, NOTIFICATION_TEMPLATE, ENABLED, CREATED_AT, UPDATED_AT
+        };
     }
 
     static final class EscalationStepTable {
@@ -85,6 +103,10 @@ final class SchemaTables {
         static final Field<Boolean> DELETE_MESSAGE = DSL.field(DSL.name("delete_message"), SQLDataType.BOOLEAN);
         static final Field<Integer> TIMEOUT_DURATION_MINUTES = DSL.field(DSL.name("timeout_duration_minutes"), SQLDataType.INTEGER);
         static final Field<Boolean> NOTIFY_MEMBER = DSL.field(DSL.name("notify_member"), SQLDataType.BOOLEAN);
+        static final Field<?>[] ALL_FIELDS = {
+                ID, GUILD_ID, VIOLATION_COUNT_THRESHOLD, ACTION_TYPE, DELETE_MESSAGE,
+                TIMEOUT_DURATION_MINUTES, NOTIFY_MEMBER
+        };
     }
 
     static final class ViolationRecordTable {
@@ -107,6 +129,11 @@ final class SchemaTables {
         static final Field<OffsetDateTime> REVIEWED_AT = DSL.field(DSL.name("reviewed_at"), SQLDataType.OFFSETDATETIME);
         static final Field<OffsetDateTime> CREATED_AT = DSL.field(DSL.name("created_at"), SQLDataType.OFFSETDATETIME);
         static final Field<OffsetDateTime> EXPIRES_AT = DSL.field(DSL.name("expires_at"), SQLDataType.OFFSETDATETIME);
+        static final Field<?>[] ALL_FIELDS = {
+                ID, GUILD_ID, MODERATION_RULE_ID, CHANNEL_ID, MESSAGE_ID, AUTHOR_USER_ID, MESSAGE_EXCERPT,
+                DETECTION_SOURCE, VIOLATION_CATEGORY, CONFIDENCE_SCORE, CONFIDENCE_ZONE, STATUS,
+                APPLIED_ACTION, MODERATION_LOG_MESSAGE_ID, REVIEWED_BY_USER_ID, REVIEWED_AT, CREATED_AT, EXPIRES_AT
+        };
     }
 
     static final class GuildExceptionTable {
@@ -118,5 +145,8 @@ final class SchemaTables {
         static final Field<String> RATIONALE = DSL.field(DSL.name("rationale"), SQLDataType.VARCHAR(255));
         static final Field<Long> CREATED_BY_USER_ID = DSL.field(DSL.name("created_by_user_id"), SQLDataType.BIGINT);
         static final Field<OffsetDateTime> CREATED_AT = DSL.field(DSL.name("created_at"), SQLDataType.OFFSETDATETIME);
+        static final Field<?>[] ALL_FIELDS = {
+                ID, GUILD_ID, SOURCE_VIOLATION_RECORD_ID, EXAMPLE_TEXT, RATIONALE, CREATED_BY_USER_ID, CREATED_AT
+        };
     }
 }

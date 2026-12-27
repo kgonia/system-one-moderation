@@ -65,7 +65,7 @@ public class JooqExemptionRepository implements ExemptionRepository {
                 .set(ExemptionTable.TARGET_ID, exemption.targetId())
                 .set(ExemptionTable.CREATED_BY_USER_ID, exemption.createdByUserId())
                 .set(ExemptionTable.CREATED_AT, createdAt)
-                .returning()
+                .returning(ExemptionTable.ALL_FIELDS)
                 .fetchOne();
         return map(record);
     }

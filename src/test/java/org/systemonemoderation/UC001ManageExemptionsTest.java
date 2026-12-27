@@ -8,6 +8,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.systemonemoderation.application.ConfirmationDeliveryException;
 import org.systemonemoderation.application.ExemptionManagementService;
 import org.systemonemoderation.application.ExemptionManagementService.ExemptionView;
 import org.systemonemoderation.domain.model.Exemption;
@@ -256,5 +257,39 @@ class UC001ManageExemptionsTest {
         assertThrows(IllegalStateException.class,
                 () -> exemptionService.addExemption(GUILD_A, ADMIN_A, ExemptionTargetType.ROLE, roleId));
         assertEquals(0L, exemptionRepository.countByGuildId(GUILD_A));
+    }
+
+    @Test
+    @DisplayName("UC-001 A10: Revert newly stored Exemption when Discord confirmation delivery fails")
+    void rollbackAddOnConfirmationDeliveryFailure() {
+        long roleId = 3100L;
+        fakeDiscord.registerTarget(GUILD_A, ExemptionTargetType.ROLE, roleId,
+                new TargetLookupResult(true, false, "@AtomicRole"));
+
+        assertThrows(ConfirmationDeliveryException.class,
+                () -> exemptionService.addExemption(GUILD_A, ADMIN_A, ExemptionTargetType.ROLE, roleId, msg -> {
+                    throw new IllegalStateException("Discord HTTP 429 rate limited on confirmation");
+                }));
+
+        // Failure Postcondition: rolled back — zero persisted Exemptions
+        assertEquals(0L, exemptionRepository.countByGuildId(GUILD_A));
+    }
+
+    @Test
+    @DisplayName("UC-001 A3 step 3: Revert Exemption deletion when Discord confirmation delivery fails")
+    void rollbackRemoveOnConfirmationDeliveryFailure() {
+        long roleId = 3101L;
+        fakeDiscord.registerTarget(GUILD_A, ExemptionTargetType.ROLE, roleId,
+                new TargetLookupResult(true, false, "@KeepOnFailure"));
+        exemptionService.addExemption(GUILD_A, ADMIN_A, ExemptionTargetType.ROLE, roleId);
+
+        assertThrows(ConfirmationDeliveryException.class,
+                () -> exemptionService.removeExemption(GUILD_A, ADMIN_A, ExemptionTargetType.ROLE, roleId, msg -> {
+                    throw new IllegalStateException("Discord HTTP 503 on removal confirmation");
+                }));
+
+        // Failure Postcondition: deletion rolled back — Exemption remains persisted
+        assertTrue(exemptionRepository.findByGuildAndTarget(GUILD_A, ExemptionTargetType.ROLE, roleId).isPresent());
+        assertEquals(1L, exemptionRepository.countByGuildId(GUILD_A));
     }
 }
