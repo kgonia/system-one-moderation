@@ -1,0 +1,59 @@
+# System One Moderation — Requirements Catalog
+
+Requirements for **System One Moderation v1.0** derived from [vision.md](vision.md). All domain terms follow [glossary.md](glossary.md).
+
+## Functional Requirements
+
+| ID | Title | User Story | Priority | Status |
+|---|---|---|---|---|
+| FR-001 | Local Filter Exemptions | As a Guild Administrator, I want to configure role, channel, and bot Exemptions so that trusted accounts and excluded channels bypass moderation evaluation. | High | Open |
+| FR-002 | Deterministic Anti-Flood and Blocklist Filtering | As a Guild Administrator, I want the Local Filter to block flood bursts, excessive mentions, and known phishing domains before invoking AI so that raids and obvious spam are stopped at zero API cost. | High | Open |
+| FR-003 | Conversational Context Buffer | As a Guild Moderator, I want the system to maintain a bounded, in-memory Context Buffer of truncated recent channel messages, replied-to messages, and author metadata keyed by guild and channel so that the Decision Engine evaluates sarcasm, quotes, and replies accurately without unbounded memory growth. | High | Open |
+| FR-004 | Message Edit Re-Evaluation | As a Guild Moderator, I want edited messages to be re-evaluated through the moderation pipeline so that spammers cannot evade detection by editing benign messages into malicious content. | High | Open |
+| FR-005 | System One Text Evaluation | As a Guild Moderator, I want non-exempt text messages evaluated in a single parallel Decision Engine call using typed primitives (`Choice`, `Score`, `Noul`) against built-in safety checks and guild Moderation Rules so that violations are classified with calibrated confidence scores. | High | Open |
+| FR-006 | Prompt Injection Detection | As a Guild Administrator, I want every Decision Engine evaluation to include a dedicated check for prompt-injection attempts so that crafted messages cannot manipulate moderation outcomes. | High | Open |
+| FR-007 | Configurable Jev-Compatible Endpoint | As an Operator, I want to configure the Decision Engine base URL, model identifier, and API credentials so that I can connect to TypeSafe Cloud, a regional endpoint, or any Jev-compatible System One endpoint without code changes. | High | Open |
+| FR-008 | Optional Image Media Classification | As a Guild Administrator, I want image attachments and animated GIF preview frames evaluated by the optional Media Classifier (`omni-moderation-latest`) when an OpenAI API key is configured so that visual NSFW and harmful media are caught without blocking text-only deployments. | High | Open |
+| FR-009 | Three-Zone Confidence Routing | As a Guild Administrator, I want evaluations routed into High, Uncertain, and Low Confidence Zones using configurable per-guild thresholds so that high-confidence violations trigger automatic Enforcement Actions while borderline cases go to human review. | High | Open |
+| FR-010 | Shadow Mode | As a Guild Administrator, I want to toggle Shadow Mode per guild so that proposed moderation decisions are logged to the Moderation Log without deleting messages or penalizing Guild Members during threshold calibration. | High | Open |
+| FR-011 | Moderation Log Interactive Review | As a Guild Moderator, I want uncertain-zone flags and automated Enforcement Actions posted to the Moderation Log with interactive Approve and Pardon buttons so that I can confirm borderline actions or overturn false positives in one click. | High | Open |
+| FR-012 | Progressive Enforcement Actions | As a Guild Administrator, I want confirmed violations to trigger a configurable escalation ladder per guild (warning, message deletion, timeout, kick, or ban) based on a Guild Member's active Violation Record history so that repeat offenders receive proportionate Enforcement Actions. | High | Open |
+| FR-013 | Templated Member Notifications | As a Guild Member, I want to receive a deterministic templated direct message stating which Moderation Rule triggered an Enforcement Action so that moderation decisions remain transparent without generative AI hallucinations. | Medium | Open |
+| FR-014 | Pardon Exception Memory | As a Guild Moderator, I want to save a Pardon as a capped Guild Exception and list or remove stored exceptions so that the Decision Engine respects local guild phrasing without unbounded token growth. | Medium | Open |
+| FR-015 | Moderation Rule Management | As a Guild Administrator, I want to add, list, update, and remove natural-language Moderation Rules for a guild via Discord slash commands so that automated moderation enforces community-specific rules. | High | Open |
+| FR-016 | Guild Configuration and Bootstrap | As a Guild Administrator, I want to configure the Moderation Log channel, Confidence Zone thresholds, escalation ladder, and retention period via Discord slash commands with optional initial defaults loaded from environment or configuration files so that every guild's configuration is initialized from defaults and persisted in PostgreSQL. | High | Open |
+| FR-017 | Per-Guild Concurrency Limiting | As a Guild Administrator, I want the system to enforce a configurable per-guild AI concurrency limit so that a message surge in one guild cannot exhaust the global Decision Engine rate limit for other guilds. | High | Open |
+| FR-018 | Fail-Open AI Degradation | As a Guild Administrator, I want the system to fail open on Decision Engine or Media Classifier errors and HTTP 429 responses by logging the incident, keeping the Local Filter active, and allowing messages through so that external API outages never freeze guild chat. | High | Open |
+| FR-019 | Automated Violation Record Purging | As a Guild Administrator, I want persisted Violation Records automatically purged once they exceed the guild's configured retention period (default 30 days) so that personal data is not stored longer than necessary. | High | Open |
+| FR-020 | Defensive Private Channel Handling | As a Guild Administrator, I want the system to handle Discord obfuscated private channel metadata gracefully so that restricted channels do not cause runtime errors or broken configuration listings. | Medium | Open |
+
+## Non-Functional Requirements
+
+| ID | Title | Requirement | Category | Priority | Status |
+|---|---|---|---|---|---|
+| NFR-001 | End-to-End Moderation Latency | 95% of evaluated messages must complete the full moderation pipeline (from Discord Gateway receipt to Enforcement Action or Moderation Log post) within 2 seconds under normal external API conditions. | Performance | High | Open |
+| NFR-002 | Local Filter Latency | 99% of messages handled solely by the Local Filter must complete processing within 10 milliseconds without external network calls. | Performance | High | Open |
+| NFR-003 | Global AI Rate-Limit Protection | Outbound Decision Engine requests must be throttled below a configurable global ceiling (default 75 requests per second) so that aggregate traffic stays below the 80 RPS TypeSafe organization limit. | Scalability | High | Open |
+| NFR-004 | Multi-Guild Data Isolation | 100% of persistent configuration, Moderation Rules, Guild Exceptions, and Violation Records in PostgreSQL must be scoped by `guild_id` with zero cross-guild data access. | Security | High | Open |
+| NFR-005 | Clean Message Non-Persistence | 100% of unflagged messages must remain strictly in volatile RAM inside the Context Buffer and never be written to PostgreSQL or application logs. | Security | High | Open |
+| NFR-006 | Secret Protection in Logs | 0% of application logs, Moderation Log posts, or error responses may expose Discord bot tokens, Decision Engine API keys, or OpenAI API keys. | Security | High | Open |
+| NFR-007 | Minimal JVM Container Footprint | The MVP JVM Docker image built with a minimal `jlink` JRE must remain under 180 MB compressed and consume at most 300 MB RSS at idle for a single-guild deployment. | Portability | Medium | Open |
+| NFR-008 | Native-Image Readiness | 100% of core domain and application modules must avoid dynamic reflection outside explicit Quarkus serialization boundaries so that a future GraalVM/Mandrel native image build requires zero domain rewrites. | Maintainability | Medium | Open |
+| NFR-009 | Pluggable Decision Engine Port | Adding a new System One decision provider adapter must require implementing only the Decision Engine port interface with zero changes to moderation pipeline domain logic. | Maintainability | High | Open |
+| NFR-010 | Gateway Recovery and Health Probes | The bot must automatically reconnect to the Discord Gateway within 30 seconds of transient network drops and expose liveness and readiness HTTP endpoints responding within 500 milliseconds. | Availability | High | Open |
+| NFR-011 | Bounded Context Buffer Memory | The in-memory Context Buffer must enforce a configurable global memory ceiling (default 32 MB), truncate buffered message excerpts to a configurable limit (default 500 characters), keep at most 5 messages per channel, and evict idle channels after a configurable TTL (default 15 minutes) so that multi-guild traffic cannot cause out-of-memory failures. | Scalability | High | Open |
+| NFR-012 | Pluggable Context Buffer Port | Replacing the in-memory Context Buffer with a distributed volatile store (such as Redis with disk persistence disabled) must require implementing only the Context Buffer port interface with zero changes to moderation pipeline domain logic. | Maintainability | Medium | Open |
+
+## Constraints
+
+| ID | Title | Constraint | Category | Source | Priority | Status |
+|---|---|---|---|---|---|---|
+| C-001 | Java and Quarkus Runtime | The application must be implemented in Java 21+ on Quarkus and packaged for v1.0 as a JVM Docker image using a minimal `jlink` JRE. | Technical | | High | Open |
+| C-002 | PostgreSQL Persistence | All persistent guild configurations, Moderation Rules, Guild Exceptions, and Violation Records must be stored in PostgreSQL 16+. | Technical | | High | Open |
+| C-003 | Jev-Compatible Decision API | The primary text Decision Engine adapter must use the Jev System One request/response format (`jev-1.16.0` default model) with a configurable endpoint URL. | Technical | | High | Open |
+| C-004 | OpenAI Media Classifier | Optional image attachment moderation must integrate with OpenAI `omni-moderation-latest` when `OPENAI_API_KEY` is configured. | Technical | | High | Open |
+| C-005 | Open-Source BYOK Distribution | The software must be released under the GNU Affero General Public License v3.0 (AGPL-3.0) and remain runnable via Docker Compose with bring-your-own API keys (BYOK). | Business | | High | Open |
+| C-006 | No AI Model Training on Discord Data | Message content retrieved from Discord must never be used to train AI or machine learning models; Operators using TypeSafe Cloud must enable Zero Data Retention (ZDR) on their organization account. | Regulatory | Discord Developer Policy Rule 21 | High | Open |
+| C-007 | Personal Data Minimization and Retention | Persisted Violation Records must store only moderation-necessary data and automatically erase expired records after the guild retention period (default 30 days). | Regulatory | GDPR Art. 5(1)(c), Art. 5(1)(e) | High | Open |
+| C-008 | Discord Privileged Intent and Verification | Deployments reaching more than 10,000 unique users must maintain an approved and annually renewed Message Content Intent; deployments exceeding 100 guilds must complete Discord App Verification. | Regulatory | Discord Developer Terms of Service (Message Content Intent Policy, 2026) | High | Open |
+| C-009 | Discord REST Rate Limits | Outbound Discord REST calls (including bulk deletions) must respect Discord global and per-route rate limits (50 requests per second global ceiling). | Technical | | High | Open |

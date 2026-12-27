@@ -1,0 +1,47 @@
+@startuml Use Cases Overview
+left to right direction
+
+actor "Guild Administrator" as guild_administrator
+actor "Guild Moderator" as guild_moderator
+actor "Guild Member" as guild_member
+actor "Operator" as operator
+actor "Scheduler" as scheduler
+
+actor "Discord" as discord
+actor "Decision Engine" as decision_engine
+actor "Media Classifier" as media_classifier
+
+rectangle "System One Moderation" {
+    usecase "UC-001\nManage Exemptions" as UC001
+    usecase "UC-002\nModerate Guild Message" as UC002
+    usecase "UC-003\nConfigure Instance Settings" as UC003
+    usecase "UC-004\nConfigure Guild Moderation" as UC004
+    usecase "UC-005\nReview Moderation Flag" as UC005
+    usecase "UC-006\nApply Enforcement Action" as UC006
+    usecase "UC-007\nManage Guild Exceptions" as UC007
+    usecase "UC-008\nManage Moderation Rules" as UC008
+    usecase "UC-009\nPurge Expired Violation Records" as UC009
+}
+
+guild_administrator --> UC001
+guild_member --> UC002
+operator --> UC003
+guild_administrator --> UC004
+guild_moderator --> UC005
+guild_moderator --> UC007
+guild_administrator --> UC008
+scheduler --> UC009
+
+UC001 --> discord
+UC002 --> discord
+UC002 --> decision_engine
+UC002 --> media_classifier
+UC004 --> discord
+UC005 --> discord
+UC007 --> discord
+UC008 --> discord
+
+UC002 ..> UC006 : <<include>>
+UC005 ..> UC006 : <<include>>
+
+@enduml
