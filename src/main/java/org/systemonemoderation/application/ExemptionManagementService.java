@@ -3,7 +3,6 @@ package org.systemonemoderation.application;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
-import org.jboss.logging.Logger;
 import org.systemonemoderation.domain.model.Exemption;
 import org.systemonemoderation.domain.model.ExemptionTargetType;
 import org.systemonemoderation.domain.port.DiscordModerationPort;
@@ -13,7 +12,6 @@ import org.systemonemoderation.domain.port.ExemptionRepository;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
-import java.util.function.Consumer;
 
 /**
  * UC-001: Manage Exemptions (add, list, remove Role/Channel/Bot Exemptions scoped to a Guild).
@@ -21,7 +19,6 @@ import java.util.function.Consumer;
 @ApplicationScoped
 public class ExemptionManagementService {
 
-    private static final Logger LOG = Logger.getLogger(ExemptionManagementService.class);
     public static final int MAX_EXEMPTIONS_PER_GUILD = 100;
 
     public record ExemptionView(
@@ -46,15 +43,6 @@ public class ExemptionManagementService {
         this.discordPort = discordPort;
     }
 
-    public ExemptionView addExemption(
-            long guildId,
-            long actorUserId,
-            ExemptionTargetType targetType,
-            long targetId
-    ) {
-        return addExemption(guildId, actorUserId, targetType, targetId, msg -> {});
-    }
-
     // UC-001 BR-001: Verify Manage Server or Administrator privileges before managing Exemptions.
     // UC-001 BR-002: Reject invalid target types, non-guild targets, or the moderation bot itself.
     // UC-001 BR-004: Reject duplicate Exemptions for (guild, target_type, target_id).
@@ -64,8 +52,7 @@ public class ExemptionManagementService {
             long guildId,
             long actorUserId,
             ExemptionTargetType targetType,
-            long targetId,
-            Consumer<String> confirmationSender
+            long targetId
     ) {
         requireGuildAdmin(guildId, actorUserId);
         guildConfigurationService.getOrInitialize(guildId);
@@ -94,12 +81,7 @@ public class ExemptionManagementService {
                 OffsetDateTime.now(ZoneOffset.UTC)
         ));
 
-        ExemptionView view = new ExemptionView(targetType, targetId, lookup.displayLabel());
-        String confirmation = "Added " + view.targetType().dbValue() + " Exemption: "
-                + view.displayLabel() + " (" + view.targetId() + ").";
-        // UC-001 A10: Deliver confirmation atomically; rollback stored Exemption if Discord rejects or rate-limits.
-        deliverConfirmationOrRollback(guildId, confirmationSender, confirmation);
-        return view;
+        return new ExemptionView(targetType, targetId, lookup.displayLabel());
     }
 
     // UC-001 BR-003: List only Exemptions belonging to the Guild.
@@ -115,22 +97,12 @@ public class ExemptionManagementService {
                 .toList();
     }
 
-    public ExemptionView removeExemption(
-            long guildId,
-            long actorUserId,
-            ExemptionTargetType targetType,
-            long targetId
-    ) {
-        return removeExemption(guildId, actorUserId, targetType, targetId, msg -> {});
-    }
-
     @Transactional
     public ExemptionView removeExemption(
             long guildId,
             long actorUserId,
             ExemptionTargetType targetType,
-            long targetId,
-            Consumer<String> confirmationSender
+            long targetId
     ) {
         requireGuildAdmin(guildId, actorUserId);
         guildConfigurationService.getOrInitialize(guildId);
@@ -142,25 +114,7 @@ public class ExemptionManagementService {
         TargetLookupResult lookup = discordPort.lookupExemptionTarget(guildId, targetType, targetId);
         exemptionRepository.deleteByGuildAndTarget(guildId, targetType, targetId);
 
-        ExemptionView view = new ExemptionView(targetType, targetId, lookup.displayLabel());
-        String confirmation = "Removed " + view.targetType().dbValue() + " Exemption: "
-                + view.displayLabel() + " (" + view.targetId() + ").";
-        // UC-001 A3 step 3: Deliver removal confirmation atomically; rollback deletion on Discord delivery failure.
-        deliverConfirmationOrRollback(guildId, confirmationSender, confirmation);
-        return view;
-    }
-
-    private void deliverConfirmationOrRollback(long guildId, Consumer<String> confirmationSender, String message) {
-        if (confirmationSender == null) {
-            return;
-        }
-        try {
-            confirmationSender.accept(message);
-        } catch (RuntimeException e) {
-            LOG.warnf("Discord confirmation delivery failed in guild %d; rolling back Exemption change (%s)",
-                    guildId, e.getClass().getSimpleName());
-            throw new ConfirmationDeliveryException("Failed to deliver Discord confirmation", e);
-        }
+        return new ExemptionView(targetType, targetId, lookup.displayLabel());
     }
 
     private void requireGuildAdmin(long guildId, long userId) {

@@ -13,6 +13,8 @@ import org.systemonemoderation.domain.port.MediaClassifierPort;
 import java.net.URI;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * UC-003: Validates instance configuration, activates optional Media Classifier, and seeds global blocked domains.
@@ -48,37 +50,54 @@ public class InstanceBootstrapService {
 
         // UC-003 BR-003: Activate optional Media Classifier only when credentials are supplied.
         // UC-003 BR-005: Log sanitized startup diagnostics without exposing any credentials.
-        LOG.infof(
-                "System One Moderation configured: decisionEngineBaseUrl=%s, model=%s, mediaClassifierEnabled=%s",
-                config.decisionEngine().baseUrl(),
-                config.decisionEngine().model(),
-                mediaClassifier.isEnabled()
-        );
+        if (mediaClassifier.isEnabled()) {
+            LOG.infof(
+                    "System One Moderation configured: decisionEngineBaseUrl=%s, model=%s, mediaClassifierEnabled=%s",
+                    config.decisionEngine().baseUrl(),
+                    config.decisionEngine().model(),
+                    true
+            );
+        } else {
+            LOG.infof(
+                    "System One Moderation configured in text-only mode (Media Classifier disabled): decisionEngineBaseUrl=%s, model=%s, mediaClassifierEnabled=%s",
+                    config.decisionEngine().baseUrl(),
+                    config.decisionEngine().model(),
+                    false
+            );
+        }
     }
 
     // UC-003 BR-001: Require Discord credentials (when enabled), valid Decision Engine URL, model, and key.
+    // UC-003 BR-005: Log missing or invalid configuration key names without exposing secret values.
     void validateMandatorySettings() {
+        List<String> invalidKeys = new ArrayList<>();
         if (config.discord().enabled() && isBlank(config.discord().botToken().orElse(null))) {
-            throw new IllegalStateException("Missing mandatory configuration key: som.discord.bot-token");
+            invalidKeys.add("som.discord.bot-token");
         }
         String baseUrl = config.decisionEngine().baseUrl();
         if (isBlank(baseUrl)) {
-            throw new IllegalStateException("Missing mandatory configuration key: som.decision-engine.base-url");
-        }
-        try {
-            URI uri = URI.create(baseUrl.trim());
-            if (uri.getScheme() == null || uri.getHost() == null
-                    || (!"http".equalsIgnoreCase(uri.getScheme()) && !"https".equalsIgnoreCase(uri.getScheme()))) {
-                throw new IllegalStateException("Invalid absolute URL in configuration key: som.decision-engine.base-url");
+            invalidKeys.add("som.decision-engine.base-url");
+        } else {
+            try {
+                URI uri = URI.create(baseUrl.trim());
+                if (uri.getScheme() == null || uri.getHost() == null
+                        || (!"http".equalsIgnoreCase(uri.getScheme()) && !"https".equalsIgnoreCase(uri.getScheme()))) {
+                    invalidKeys.add("som.decision-engine.base-url");
+                }
+            } catch (IllegalArgumentException e) {
+                invalidKeys.add("som.decision-engine.base-url");
             }
-        } catch (IllegalArgumentException e) {
-            throw new IllegalStateException("Malformed URL in configuration key: som.decision-engine.base-url");
         }
         if (isBlank(config.decisionEngine().model())) {
-            throw new IllegalStateException("Missing mandatory configuration key: som.decision-engine.model");
+            invalidKeys.add("som.decision-engine.model");
         }
         if (config.discord().enabled() && isBlank(config.decisionEngine().apiKey().orElse(null))) {
-            throw new IllegalStateException("Missing mandatory configuration key: som.decision-engine.api-key");
+            invalidKeys.add("som.decision-engine.api-key");
+        }
+        if (!invalidKeys.isEmpty()) {
+            String message = "Missing or invalid mandatory configuration key(s): " + String.join(", ", invalidKeys);
+            LOG.error(message);
+            throw new IllegalStateException(message);
         }
     }
 
@@ -101,7 +120,12 @@ public class InstanceBootstrapService {
                 now,
                 now
         );
-        sample.validate();
+        try {
+            sample.validate();
+        } catch (IllegalArgumentException e) {
+            LOG.errorf("Invalid Guild bootstrap default configuration: %s", e.getMessage());
+            throw e;
+        }
     }
 
     // UC-003 BR-004: Normalize and seed Operator-managed global blocked domains.

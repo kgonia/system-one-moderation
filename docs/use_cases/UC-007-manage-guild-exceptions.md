@@ -50,7 +50,7 @@
 **Flow:**
 
 1. System deletes the matching Guild Exception scoped to the Guild (`UC-001 BR-003`).
-2. System sends a confirmation message through Discord; if Discord rejects or rate-limits confirmation delivery, System reverts the deletion and logs the failure.
+2. System sends a confirmation message through Discord; if Discord rejects or rate-limits confirmation delivery, System retains the committed deletion and logs the failure so the Guild Moderator can list Guild Exceptions to verify state.
 3. Use case ends.
 
 ### A4: Guild Exception to Remove Not Found
@@ -77,12 +77,20 @@
 1. System rejects the request and informs the Guild Moderator through Discord of the current count and character usage so an older Guild Exception can be removed first (BR-003).
 2. Use case ends.
 
-### A7: Discord Authorization or Confirmation Failure
+### A7: Discord Authorization Failure
 
-**Trigger:** Discord returns an error or rate-limit rejection while verifying privileges (step 2) or delivering confirmation (step 5)  
+**Trigger:** Discord returns an error or rate-limit rejection while verifying Guild Moderator privileges (step 2)  
 **Flow:**
 
-1. If the failure occurs at step 2, System aborts without modifying stored exceptions; if it occurs at step 5, System reverts the newly stored Guild Exception so no unconfirmed change persists, and logs the failure.
+1. System aborts without modifying stored exceptions, logs the failure, and sends a temporary-error notice if Discord accepts a reply.
+2. Use case ends.
+
+### A8: Confirmation Delivery Failure After Persistence
+
+**Trigger:** Discord returns an error or rate-limit rejection while delivering the confirmation message after Guild Exception persistence (step 5)  
+**Flow:**
+
+1. System retains the committed Guild Exception and logs the confirmation delivery failure so the Guild Moderator can list Guild Exceptions to verify state.
 2. Use case ends.
 
 ## Postconditions
@@ -95,7 +103,7 @@
 
 ### Failure Postconditions
 
-- No Guild Exception is created, modified, or deleted in the Guild's configuration.
+- When authorization, validation, or capacity checks fail before persistence, no Guild Exception is created, modified, or deleted in the Guild's configuration.
 - Guild Exceptions belonging to any other Guild remain unchanged and unexposed.
 
 ## Business Rules

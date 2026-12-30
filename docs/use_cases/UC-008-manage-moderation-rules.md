@@ -51,7 +51,7 @@
 
 1. System validates the updated lengths and verifies that the resulting set of enabled Moderation Rules stays within the Guild's count and character caps (BR-002, BR-003).
 2. System persists the updated Moderation Rule and updated timestamp scoped to the Guild (`UC-001 BR-003`).
-3. System sends a confirmation message through Discord; if Discord rejects or rate-limits confirmation delivery, System reverts the update and logs the failure.
+3. System sends a confirmation message through Discord; if Discord rejects or rate-limits confirmation delivery, System retains the committed update and logs the failure so the Guild Administrator can list Moderation Rules or safely retry the command.
 4. Use case ends.
 
 ### A4: Remove Moderation Rule
@@ -60,7 +60,7 @@
 **Flow:**
 
 1. System removes the matching Moderation Rule scoped to the Guild, detaching any historical Violation Record links to preserve audit history without dangling references (`UC-001 BR-003`, BR-004).
-2. System sends a confirmation message through Discord; if Discord rejects or rate-limits confirmation delivery, System reverts the deletion and logs the failure.
+2. System sends a confirmation message through Discord; if Discord rejects or rate-limits confirmation delivery, System retains the committed deletion and logs the failure so the Guild Administrator can list Moderation Rules to verify state.
 3. Use case ends.
 
 ### A5: Moderation Rule Not Found
@@ -87,12 +87,20 @@
 1. System rejects the request and informs the Guild Administrator through Discord of current active rule count and character usage so an existing rule can be shortened, disabled, or removed first (BR-003).
 2. Use case ends.
 
-### A8: Discord Authorization or Confirmation Failure
+### A8: Discord Authorization Failure
 
-**Trigger:** Discord returns an error or rate-limit rejection while verifying privileges (step 2) or delivering confirmation (step 5)  
+**Trigger:** Discord returns an error or rate-limit rejection while verifying Guild Administrator privileges (step 2)  
 **Flow:**
 
-1. If the failure occurs at step 2, System aborts without modifying stored rules; if it occurs at step 5, System reverts the newly stored Moderation Rule so no unconfirmed change persists, and logs the failure.
+1. System aborts without modifying stored rules, logs the failure, and sends a temporary-error notice if Discord accepts a reply.
+2. Use case ends.
+
+### A9: Confirmation Delivery Failure After Persistence
+
+**Trigger:** Discord returns an error or rate-limit rejection while delivering the confirmation message after Moderation Rule persistence (step 5)  
+**Flow:**
+
+1. System retains the committed Moderation Rule and logs the confirmation delivery failure so the Guild Administrator can list Moderation Rules to verify state.
 2. Use case ends.
 
 ## Postconditions
@@ -105,7 +113,7 @@
 
 ### Failure Postconditions
 
-- No Moderation Rule is created, modified, or removed in the Guild's configuration.
+- When authorization, validation, or active-rule capacity checks fail before persistence, no Moderation Rule is created, modified, or removed in the Guild's configuration.
 - Moderation Rules belonging to any other Guild remain unchanged and unexposed.
 
 ## Business Rules

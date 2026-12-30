@@ -10,24 +10,23 @@
 **Trigger:** Guild Member posts a new message or edits an existing message in a Guild channel on Discord.  
 **Status:** Draft  
 
-**Requirements:** [FR-002, FR-003, FR-004, FR-005, FR-006, FR-008, FR-009, FR-017, FR-018, FR-020, NFR-004, NFR-005, NFR-011, C-003, C-004](../requirements.md)
+**Requirements:** [FR-002, FR-003, FR-004, FR-005, FR-006, FR-008, FR-009, FR-017, FR-018, FR-020, NFR-004, NFR-005, NFR-006, NFR-011, C-003, C-004, C-007](../requirements.md)
 
 ## Preconditions
 
 - The bot is installed in the Guild and connected to Discord.
-- Guild configuration is initialized for the Guild.
 - Instance Decision Engine settings are configured.
 
 ## Main Success Scenario
 
-1. Guild Member posts a new message or edits an existing message in a Guild channel, and Discord delivers the event to System.
-2. System checks Guild Exemptions and confirms that the message is not sent by the moderation bot itself and matches no `Role`, `Channel`, or `Bot` Exemption stored for the Guild (BR-001, BR-002).
-3. System evaluates deterministic Local Filter rules for the Guild (flood rate limits, excessive mentions, and Guild-specific plus opted-in global blocked domains) and computes deterministic author and message metadata (account tenure, Guild tenure, active Violation Record count, and link count) (BR-002, BR-003).
-4. System reads the Guild channel's in-memory Context Buffer (up to 5 recent truncated messages within the 15-minute TTL, plus any replied-to message), the Guild's enabled Moderation Rules, stored Guild Exceptions, and a safe channel label (BR-002, BR-004, BR-005).
+1. Discord delivers the new or edited Guild message event from the Guild Member to System.
+2. System loads the Guild configuration (initializing it from bootstrap defaults under `UC-004 BR-001` if absent), checks Guild Exemptions, and confirms that the message is not sent by the moderation bot itself and matches no `Role`, `Channel`, or `Bot` Exemption stored for the Guild (BR-001, BR-002).
+3. System evaluates deterministic Local Filter rules for the Guild (Guild-wide flood rate limits for newly posted messages, excessive mentions, and Guild-specific plus opted-in global blocked domains including subdomains) and computes deterministic author and message metadata (account tenure, Guild tenure, active Violation Record count, and link count) (BR-002, BR-003).
+4. System reads the Guild channel's volatile Context Buffer (up to 5 recent truncated messages within the 15-minute TTL, plus any replied-to message), the Guild's enabled Moderation Rules, stored Guild Exceptions, and a safe channel label (BR-002, BR-004, BR-005).
 5. System acquires a per-Guild AI concurrency permit so the Guild stays within its configured concurrency ceiling (BR-006).
-6. System evaluates the message content in parallel: submitting text, conversational context, author metadata, enabled Moderation Rules, and Guild Exceptions to the Decision Engine in a single Jev-compatible typed-primitive evaluation (`Choice`, `Score`, and `Noul`, including the prompt-injection check), and — when the optional Media Classifier is configured and the message includes image attachments or animated GIF preview frames — submitting those media items to the Media Classifier (BR-007, BR-008, BR-009).
-7. System combines the evaluation results using strictest-zone precedence across Decision Engine, prompt-injection check, and Media Classifier, routes the outcome into the High Confidence Zone based on the Guild's thresholds, and confirms that Shadow Mode is disabled for the Guild (BR-010, BR-011).
-8. System records the Violation Record scoped to the Guild (with truncated message excerpt, highest-precedence detection source, violation category, calibrated confidence score, High confidence zone, optional triggering Moderation Rule link, and retention expiry timestamp), invokes `UC-006 Apply Enforcement Action` to enforce the violation and post to the Moderation Log when configured, and releases the per-Guild AI concurrency permit (BR-002, BR-012, BR-013).
+6. System evaluates the message content in parallel: submitting text, conversational context, author metadata, enabled Moderation Rules, and Guild Exceptions to the Decision Engine in a single Jev-compatible typed-primitive evaluation (`Choice`, `Score`, and `Noul`, including the prompt-injection check), and — when the optional Media Classifier is configured and the message includes supported image attachments or animated GIF preview frames — submitting those media items to the Media Classifier (BR-007, BR-008, BR-009).
+7. System combines the evaluation results using strictest-zone precedence across eligible Decision Engine violation checks, prompt-injection escalation, and Media Classifier, routes the outcome into the High Confidence Zone based on the Guild's thresholds, and confirms that Shadow Mode is disabled for the Guild (BR-010, BR-011).
+8. System invokes `UC-006 Apply Enforcement Action` with the violation details scoped to the Guild (truncated message excerpt — or `[media attachment]` for textless media — highest-precedence detection source, violation category, calibrated confidence score, High confidence zone, optional triggering Moderation Rule link, and retention expiry timestamp) so `UC-006` executes enforcement, persists the Violation Record in status `Enforced` with its applied action, and posts to the Moderation Log when configured, then System releases the per-Guild AI concurrency permit (BR-002, BR-012, BR-013).
 
 ## Alternative Flows
 
@@ -41,12 +40,12 @@
 
 ### A2: Local Filter Violation Detected
 
-**Trigger:** Local Filter detects a flood burst, excessive mentions, or a blocked domain from the Guild blocklist or opted-in global blocklist (step 3)  
+**Trigger:** Local Filter detects a flood burst (`flood_spam`), excessive mentions (`excessive_mentions`), or a blocked domain (`blocked_domain`) from the Guild blocklist or opted-in global blocklist (step 3)  
 **Flow:**
 
-1. System records a Violation Record scoped to the Guild with truncated message excerpt, detection source `LocalFilter`, empty confidence score, confidence zone `Deterministic`, and expiry timestamp computed from the Guild's retention period (BR-002, BR-003, BR-012).
-2. When Shadow Mode is enabled for the Guild, System sets the Violation Record status to `ShadowLogged` with empty applied action and posts the Shadow Mode proposal to the Guild's Moderation Log through Discord when configured (or leaves the Moderation Log reference empty and logs an operational warning under BR-013) without deleting the message or penalizing the Guild Member.
-3. When Shadow Mode is disabled for the Guild, System invokes `UC-006 Apply Enforcement Action` for the Violation Record.
+1. System prepares the deterministic violation details scoped to the Guild: truncated message excerpt, detection source `LocalFilter`, violation category (`flood_spam`, `excessive_mentions`, or `blocked_domain`), empty confidence score, confidence zone `Deterministic`, and expiry timestamp computed from the Guild's retention period (BR-002, BR-003, BR-012).
+2. When Shadow Mode is enabled for the Guild, System persists the Violation Record in status `ShadowLogged` with empty applied action, posts the Shadow Mode proposal to the Guild's Moderation Log through Discord when configured (or leaves the Moderation Log reference empty and logs an operational warning under BR-013), updates the Context Buffer when text is present, and leaves the message untouched without penalizing the Guild Member (BR-004).
+3. When Shadow Mode is disabled for the Guild, System invokes `UC-006 Apply Enforcement Action` with the prepared violation details so `UC-006` executes enforcement, persists the Violation Record in status `Enforced` with its applied action, and posts to the Moderation Log when configured.
 4. Use case ends.
 
 ### A3: Per-Guild AI Concurrency Limit Reached
@@ -55,12 +54,12 @@
 **Flow:**
 
 1. System logs the per-Guild concurrency saturation incident without invoking the Decision Engine or Media Classifier (BR-006, BR-014).
-2. System updates the in-memory Context Buffer for the Guild channel when text is present and allows the message to remain without persisting any Violation Record (BR-004, BR-014).
+2. System updates the volatile Context Buffer for the Guild channel when text is present and allows the message to remain without persisting any Violation Record (BR-004, BR-014).
 3. Use case ends.
 
 ### A4: No Evaluable Text or Configured Media Classifier
 
-**Trigger:** Message contains no text content and either has no supported image or GIF attachments or the optional Media Classifier is not configured (step 6)  
+**Trigger:** Message contains no text content and either has no supported image (`JPEG`, `PNG`, `WebP`) or animated `GIF` attachments or the optional Media Classifier is not configured (step 6)  
 **Flow:**
 
 1. System releases the per-Guild AI concurrency permit without invoking the Decision Engine or Media Classifier and without persisting any Violation Record (BR-008).
@@ -81,7 +80,7 @@
 **Flow:**
 
 1. System logs the provider failure incident without exposing credentials and releases the per-Guild AI concurrency permit (BR-014).
-2. System updates the in-memory Context Buffer for the Guild channel when text is present and allows the message to remain in the Guild without persisting any Violation Record (BR-004, BR-014).
+2. System updates the volatile Context Buffer for the Guild channel when text is present and allows the message to remain in the Guild without persisting any Violation Record (BR-004, BR-014).
 3. Use case ends.
 
 ### A7: Shadow Mode Enabled for AI Violation
@@ -89,9 +88,9 @@
 **Trigger:** Routing places the message in the High or Uncertain Confidence Zone while Shadow Mode is enabled for the Guild (step 7)  
 **Flow:**
 
-1. System records a Violation Record scoped to the Guild with truncated message excerpt, highest-precedence detection source, violation category, calibrated confidence score, corresponding confidence zone (`High` or `Uncertain`), status `ShadowLogged`, empty applied action, optional triggering Moderation Rule link, and expiry timestamp (BR-002, BR-010, BR-012).
+1. System records a Violation Record scoped to the Guild with truncated message excerpt (or `[media attachment]` for textless media under BR-012), highest-precedence detection source, violation category, calibrated confidence score, corresponding confidence zone (`High` or `Uncertain`), status `ShadowLogged`, empty applied action, optional triggering Moderation Rule link, and expiry timestamp (BR-002, BR-010, BR-012).
 2. When a Moderation Log channel is configured for the Guild, System posts the Shadow Mode proposal through Discord and stores the resulting Moderation Log message reference on the Violation Record; otherwise, or if Discord rejects posting, System leaves the reference empty and logs an operational warning (BR-013).
-3. System releases the per-Guild AI concurrency permit and updates the in-memory Context Buffer for the Guild channel without deleting the message or penalizing the Guild Member (BR-004).
+3. System releases the per-Guild AI concurrency permit and updates the volatile Context Buffer for the Guild channel when text is present without deleting the message or penalizing the Guild Member (BR-004).
 4. Use case ends.
 
 ### A8: Uncertain Confidence Zone (Flag for Human Review)
@@ -99,9 +98,9 @@
 **Trigger:** Routing places the message in the Uncertain Confidence Zone — including when the prompt-injection check forces Uncertain routing — while Shadow Mode is disabled for the Guild (step 7)  
 **Flow:**
 
-1. System records a Violation Record scoped to the Guild with truncated message excerpt, highest-precedence detection source, violation category, calibrated confidence score, confidence zone `Uncertain`, status `PendingReview`, empty applied action, optional triggering Moderation Rule link, and expiry timestamp (BR-002, BR-009, BR-010, BR-011, BR-012).
+1. System records a Violation Record scoped to the Guild with truncated message excerpt (or `[media attachment]` for textless media under BR-012), highest-precedence detection source, violation category, calibrated confidence score, confidence zone `Uncertain`, status `PendingReview`, empty applied action, optional triggering Moderation Rule link, and expiry timestamp (BR-002, BR-009, BR-010, BR-011, BR-012).
 2. When a Moderation Log channel is configured for the Guild, System posts a silent flag with interactive Approve and Pardon actions through Discord and stores the Moderation Log message reference on the Violation Record; otherwise, or if Discord rejects posting, System leaves the reference empty and logs an operational warning (BR-013).
-3. System releases the per-Guild AI concurrency permit and updates the in-memory Context Buffer for the Guild channel without deleting the message or penalizing the Guild Member (BR-004).
+3. System releases the per-Guild AI concurrency permit and updates the volatile Context Buffer for the Guild channel when text is present without deleting the message or penalizing the Guild Member (BR-004).
 4. Use case ends.
 
 ### A9: Low Confidence Zone (Clean Message)
@@ -110,15 +109,15 @@
 **Flow:**
 
 1. System releases the per-Guild AI concurrency permit.
-2. System updates the in-memory Context Buffer for the Guild channel with the truncated message excerpt without persisting any Violation Record or logging message content (BR-004, BR-011).
+2. System updates the volatile Context Buffer for the Guild channel with the truncated message excerpt when text is present without persisting any Violation Record or logging message content (BR-004, BR-011).
 3. Use case ends.
 
 ## Postconditions
 
 ### Success Postconditions
 
-- High-confidence violations (and deterministic Local Filter violations when Shadow Mode is disabled) are persisted as Violation Records scoped to the Guild and enforced through `UC-006 Apply Enforcement Action`.
-- Uncertain-zone evaluations and Shadow Mode proposals are persisted as Violation Records (`PendingReview` or `ShadowLogged`) and posted to the Guild's Moderation Log when configured, without deleting the message or penalizing the Guild Member.
+- High-confidence violations (and deterministic Local Filter violations when Shadow Mode is disabled) are enforced through `UC-006 Apply Enforcement Action` and persisted as `Enforced` Violation Records scoped to the Guild with a non-empty applied action.
+- Uncertain-zone evaluations and Shadow Mode proposals are persisted as Violation Records (`PendingReview` or `ShadowLogged`) with empty applied action and posted to the Guild's Moderation Log when configured, without deleting the message or penalizing the Guild Member.
 - Clean messages remain unpersisted in persistent storage and exist only as bounded truncated excerpts in the volatile Context Buffer.
 - The per-Guild AI concurrency permit is released before completion.
 
@@ -141,11 +140,14 @@ Every configuration lookup, Exemption check, blocklist lookup, Moderation Rule e
 
 ### BR-003: Deterministic Local Filter Checks
 
-Before invoking any AI provider, System checks the Guild's flood rate limit (maximum messages per Guild Member within the configured flood window), maximum user or role mentions per message, and domain blocklist (combining Guild-specific blocked domains with enabled global blocked domains whenever the Guild opts into the global blocklist).
+Before invoking any AI provider, System evaluates three deterministic Local Filter rules for the Guild in fixed precedence order — first `flood_spam`, then `excessive_mentions`, then `blocked_domain` — stopping at the first match and assigning its violation category:
+- Flood rate limit (`flood_spam`): counts newly posted messages per Guild Member across the whole Guild within the configured flood window; edited messages do not increment the flood counter.
+- Excessive mentions (`excessive_mentions`): counts user and role mentions in a single new or edited message (counting broadcast `@everyone` or `@here` as one role mention) against the Guild's maximum mentions limit.
+- Domain blocklist (`blocked_domain`): extracts normalized lowercase hostnames from URLs in new or edited messages and matches both exact blocked domains and any subdomain of a blocked domain from the Guild blocklist plus enabled global blocked domains whenever the Guild opts into the global blocklist.
 
 ### BR-004: Bounded Volatile Context Buffer
 
-Clean messages exist strictly in volatile memory inside the Context Buffer keyed by Guild and channel, keeping at most 5 messages per channel truncated to at most 500 characters each with a 15-minute TTL and a configurable global memory ceiling (default 32 MB). Re-evaluated edited messages refresh their buffered excerpt when retained, and clean messages are never written to persistent storage or application logs.
+Clean messages exist strictly in the volatile Context Buffer keyed by Guild and channel, keeping at most 5 messages per channel truncated to at most 500 characters each with a 15-minute TTL within the capacity bounds of `NFR-011`. Re-evaluated edited messages refresh their buffered excerpt when retained, and clean messages are never written to persistent storage or application logs.
 
 ### BR-005: Obfuscated Private Channel Context
 
@@ -157,19 +159,19 @@ Each Guild may hold at most its configured maximum concurrent AI evaluations (be
 
 ### BR-007: Single Parallel System One Text Evaluation
 
-Non-exempt messages containing text (including edited message text) are evaluated in a single parallel request to the configured Jev-compatible Decision Engine endpoint using typed primitives (`Choice` for violation category, `Score` for severity, and `Noul` for phishing/scam, sarcasm/joke context, prompt injection, and each enabled Guild Moderation Rule), supplied with the Context Buffer, deterministic author metadata, and stored Guild Exceptions.
+Non-exempt messages containing text (including edited message text) are evaluated in a single parallel request to the configured Jev-compatible Decision Engine endpoint using typed primitives: a `Choice` check selecting one built-in violation category from `none`, `spam_scam`, `harassment`, `nsfw`, or `offtopic`; a `Score` check for severity; and `Noul` checks for phishing/scam, sarcasm/joke context, prompt injection, and each enabled Guild Moderation Rule — supplied with the Context Buffer, deterministic author metadata, and stored Guild Exceptions. The severity (`Score`) and sarcasm/joke context (`Noul`) outputs serve strictly as contextual evaluation signals and never trigger a violation or Confidence Zone escalation on their own.
 
 ### BR-008: Optional Image Media Classification
 
-Image attachments and animated GIF preview frames are submitted to the OpenAI `omni-moderation-latest` Media Classifier in parallel with text evaluation only when Media Classifier credentials are configured; otherwise System runs in text-only mode and skips standalone media-only messages.
+Supported image attachments (`JPEG`, `PNG`, `WebP`) and animated `GIF` preview frames are submitted to the OpenAI `omni-moderation-latest` Media Classifier in parallel with text evaluation only when Media Classifier credentials are configured; otherwise System runs in text-only mode and skips standalone media-only messages. Media Classifier results carry the highest-scoring category label reported by the provider, defaulting to `media_policy_violation` when no specific label is returned.
 
 ### BR-009: Prompt Injection Signal Escalation
 
-Every Decision Engine evaluation includes a dedicated `Noul` check for prompt-injection attempts. Whenever that check reaches at least the Guild's Uncertain Confidence Zone threshold, System overrides any Low-zone verdict from other checks and routes the message to at least the Uncertain Confidence Zone (`PendingReview`, or `ShadowLogged` when Shadow Mode is enabled) for human review.
+Every Decision Engine evaluation includes a dedicated `Noul` check for prompt-injection attempts. Whenever that check reaches at least the Guild's Uncertain Confidence Zone threshold, System overrides any Low-zone verdict from other checks and routes the message to at least the Uncertain Confidence Zone (`PendingReview`, or `ShadowLogged` when Shadow Mode is enabled) with violation category `prompt_injection` for human review.
 
-### BR-010: Strictest-Zone Precedence Across Providers
+### BR-010: Strictest-Zone Precedence and Deterministic Tie-Breaking
 
-When multiple checks or both Decision Engine and Media Classifier evaluate the same message, the strictest Confidence Zone wins (`High > Uncertain > Low`), producing a single Violation Record whose detection source (`DecisionEngine` or `MediaClassifier`), violation category, and calibrated confidence score come from the highest-precedence flagged source (with Decision Engine taking precedence on an exact tie).
+Eligible violation candidates within Decision Engine are the phishing/scam check (violation category `spam_scam`), the built-in violation category check when its selected category is one of `spam_scam`, `harassment`, `nsfw`, or `offtopic` (ignoring `none`), and each enabled Guild Moderation Rule (violation category `custom_rule` linked to that rule); severity and sarcasm/joke context do not enter violation candidate selection. Within Decision Engine, the candidate with the strictest Confidence Zone (`High > Uncertain > Low`) and highest calibrated probability wins, breaking exact probability ties in deterministic order: first the phishing/scam check, then the built-in violation category check, then enabled Moderation Rules in ascending alphabetical order of rule code. Across providers (Decision Engine and Media Classifier), the strictest Confidence Zone and highest calibrated probability win, producing a single Violation Record whose detection source (`DecisionEngine` or `MediaClassifier`), violation category, calibrated confidence score, and optional Moderation Rule link come from the winning source (with Decision Engine winning an exact tie).
 
 ### BR-011: Three-Zone Confidence Threshold Routing
 
@@ -177,7 +179,7 @@ Using the Guild's configured thresholds (where the Uncertain threshold is strict
 
 ### BR-012: Violation Record Persistence and Expiry
 
-Only flagged, Shadow Mode, or enforced messages create a Violation Record. Each record stores a message excerpt truncated to at most 500 characters, an optional reference to the triggering enabled Moderation Rule of the same Guild, and an expiry timestamp equal to creation time plus the Guild's configured retention period.
+Only flagged, Shadow Mode, or enforced messages create a Violation Record. Each record stores a non-empty message excerpt truncated to at most 500 characters (storing `[media attachment]` when a flagged media-only message contains no text), an optional reference to the triggering enabled Moderation Rule of the same Guild, and an expiry timestamp equal to creation time plus the Guild's configured retention period.
 
 ### BR-013: Unconfigured or Unavailable Moderation Log Fallback
 

@@ -74,7 +74,12 @@ public class EnforcementService {
         if (step.deleteMessage()) {
             boolean deleted = discordPort.deleteMessage(record.guildId(), record.channelId(), record.messageId());
             if (!deleted) {
+                LOG.warnf("Discord message deletion failed for message %d in guild %d",
+                        record.messageId(), record.guildId());
                 note.append("Message already absent or missing delete permission. ");
+                if (step.actionType() == ActionType.DELETE) {
+                    finalAction = ActionType.MANUAL_REVIEW;
+                }
             }
         }
 

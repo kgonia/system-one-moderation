@@ -70,12 +70,20 @@
 1. System informs the Guild Administrator through Discord that the domain is already blocked or was not found in the Guild blocklist (BR-005).
 2. Use case ends.
 
-### A6: Discord Verification or Delivery Failure
+### A6: Discord Verification Failure
 
-**Trigger:** Discord returns an error or rate-limit rejection while verifying privileges, resolving channel metadata, or delivering the confirmation reply (step 2, step 4, or step 6 — see below)  
+**Trigger:** Discord returns an error or rate-limit rejection while verifying privileges or resolving channel metadata (step 2 or step 4)  
 **Flow:**
 
-1. If the failure occurs before persistence, System aborts without modifying stored configuration; if it occurs during confirmation delivery at step 6, System reverts the unconfirmed configuration change so no unconfirmed update persists, and logs the failure.
+1. System aborts without modifying stored configuration, logs the failure, and sends a temporary-error notice if Discord accepts a reply.
+2. Use case ends.
+
+### A7: Confirmation Delivery Failure After Persistence
+
+**Trigger:** Discord returns an error or rate-limit rejection while delivering the confirmation reply after configuration persistence (step 6)  
+**Flow:**
+
+1. System retains the committed Guild configuration change and logs the confirmation delivery failure so the Guild Administrator can view the current configuration or safely retry the command.
 2. Use case ends.
 
 ## Postconditions
@@ -87,7 +95,7 @@
 
 ### Failure Postconditions
 
-- Existing Guild configuration, escalation steps, and Guild blocked domains remain unchanged.
+- When authorization, validation, or Discord verification fails before persistence, existing Guild configuration, escalation steps, and Guild blocked domains remain unchanged.
 - Configuration belonging to any other Guild remains isolated and unaffected.
 
 ## Business Rules

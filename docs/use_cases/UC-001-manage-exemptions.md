@@ -52,7 +52,7 @@
 
 1. System resolves the target display label through Discord, substituting the masked fallback label with the channel identifier if Discord obfuscates or withholds private channel metadata (BR-006).
 2. System deletes the matching Exemption scoped to the Guild (BR-003).
-3. System sends a confirmation message through Discord displaying the target type, display label, and target identifier to confirm removal; if Discord rejects or rate-limits confirmation delivery, System reverts the deletion and logs the failure.
+3. System sends a confirmation message through Discord displaying the target type, display label, and target identifier to confirm removal; if Discord rejects or rate-limits confirmation delivery, System retains the committed deletion and logs the failure so the Guild Administrator can list Exemptions to verify state.
 4. Use case ends.
 
 ### A4: Exemption to Remove Not Found
@@ -103,12 +103,12 @@
 1. System aborts the request without modifying Guild configuration, logs the failure, and sends a temporary-error notice if Discord accepts a reply.
 2. Use case ends.
 
-### A10: Discord Confirmation Delivery Failed
+### A10: Confirmation Delivery Failure After Persistence
 
-**Trigger:** Discord returns an error or rate-limit rejection while sending the confirmation message (step 5)  
+**Trigger:** Discord returns an error or rate-limit rejection while sending the confirmation message after Exemption persistence (step 5)  
 **Flow:**
 
-1. System reverts the newly stored Exemption so no unconfirmed change persists and logs the delivery failure.
+1. System retains the committed Exemption and logs the confirmation delivery failure so the Guild Administrator can list Exemptions to verify state.
 2. Use case ends.
 
 ## Postconditions
@@ -121,7 +121,7 @@
 
 ### Failure Postconditions
 
-- No Exemption is created, modified, or removed in the Guild's configuration.
+- When authorization, target lookup, validation, or limit checks fail before persistence, no Exemption is created, modified, or removed in the Guild's configuration.
 - Exemptions belonging to any other Guild remain unchanged and unexposed.
 
 ## Business Rules

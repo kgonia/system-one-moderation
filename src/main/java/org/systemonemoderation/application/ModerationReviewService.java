@@ -53,6 +53,7 @@ public class ModerationReviewService {
                 .orElseThrow(() -> new IllegalStateException("Violation Record no longer exists or has expired"));
 
         if (existing.status() != ViolationStatus.PENDING_REVIEW) {
+            refreshModerationLogDisplay(config, existing);
             throw new IllegalStateException("Violation Record in status " + existing.status().dbValue() + " cannot be approved");
         }
 
@@ -78,6 +79,7 @@ public class ModerationReviewService {
                 .orElseThrow(() -> new IllegalStateException("Violation Record no longer exists or has expired"));
 
         if (existing.status() != ViolationStatus.PENDING_REVIEW && existing.status() != ViolationStatus.ENFORCED) {
+            refreshModerationLogDisplay(config, existing);
             throw new IllegalStateException("Violation Record in status " + existing.status().dbValue() + " cannot be pardoned");
         }
 
@@ -109,6 +111,25 @@ public class ModerationReviewService {
             }
         }
         return pardoned;
+    }
+
+    private void refreshModerationLogDisplay(GuildConfig config, ViolationRecord existing) {
+        if (config.moderationLogChannelId() == null || existing.moderationLogMessageId() == null) {
+            return;
+        }
+        boolean offerSaveException = existing.status() == ViolationStatus.PARDONED;
+        boolean updated = discordPort.updateModerationLog(
+                existing.guildId(),
+                config.moderationLogChannelId(),
+                existing.moderationLogMessageId(),
+                existing,
+                offerSaveException,
+                "Status refreshed: " + existing.status().dbValue()
+        );
+        if (!updated) {
+            LOG.warnf("Failed to refresh Moderation Log message %d in guild %d",
+                    existing.moderationLogMessageId(), existing.guildId());
+        }
     }
 
     private void requireGuildModerator(long guildId, long userId) {
